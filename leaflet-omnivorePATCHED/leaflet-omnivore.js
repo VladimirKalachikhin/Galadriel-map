@@ -659,11 +659,11 @@ else { 	// это индивидуальная точка
 	popUpHTML = "<span style='font-size:120%'; onClick='doCopyToClipboard(\""+latlng.lat+" "+latlng.lng+"\")'>" + popUpHTML + "</span><br>";
 	//popUpHTML = "<span style='font-size:120%';'>" + popUpHTML + "</span><br>";
 
-	if(geoJsonPoint.properties.cmt) popUpHTML = popUpHTML+"<p>"+geoJsonPoint.properties.cmt.replace(/\n/g, '<br>')+"</p>"; 	// gpx description;
 	if(geoJsonPoint.properties.desc) popUpHTML = popUpHTML+"<p>"+geoJsonPoint.properties.desc.replace(/\n/g, '<br>')+"</p>"; 	// gpx description
 	if(geoJsonPoint.properties.notes) popUpHTML = popUpHTML+"<p>"+geoJsonPoint.properties.notes.replace(/\n/g, '<br>')+"</p>"; 	// csv description
 	if(geoJsonPoint.properties.description) popUpHTML = popUpHTML+"<p>"+geoJsonPoint.properties.description.replace(/\n/g, '<br>')+"</p>"; 	// kml description
 	if(geoJsonPoint.properties.comment) popUpHTML = popUpHTML+"<p>"+geoJsonPoint.properties.comment.replace(/\n/g, '<br>')+"</p>"; 	// csv description
+	if(geoJsonPoint.properties.cmt) popUpHTML = popUpHTML+"<p>"+geoJsonPoint.properties.cmt.replace(/\n/g, '<br>')+"</p>"; 	// gpx description;
 	if(geoJsonPoint.properties.ele) popUpHTML = popUpHTML+"<p>Alt: "+geoJsonPoint.properties.ele+"</p>"; 	// gpx elevation
 	if(geoJsonPoint.properties.alt) popUpHTML = popUpHTML+"<p>Alt: "+geoJsonPoint.properties.alt+"</p>"; 	// csv elevation
 	if(geoJsonPoint.properties.height) popUpHTML = popUpHTML+"<p>Alt: "+geoJsonPoint.properties.height+"</p>"; 	// csv elevation
@@ -760,9 +760,9 @@ if(feature.properties) {
 	var popUpHTML = '';
 	if(feature.properties.number) popUpHTML = " <span style='font-size:120%;'>"+feature.properties.number+"</span> "+popUpHTML;
 	if(feature.properties.name) popUpHTML = "<b>"+feature.properties.name+"</b> "+popUpHTML;
-	if(feature.properties.cmt) popUpHTML += "<p>"+feature.properties.cmt+"</p>";
 	if(feature.properties.desc) popUpHTML += "<p>"+feature.properties.desc.replace(/\n/g, '<br>')+"</p>"; 	// gpx description
 	if(feature.properties.description) popUpHTML += "<p>"+feature.properties.description.replace(/\n/g, '<br>')+"</p>"; 	// kml description
+	if(feature.properties.cmt) popUpHTML += "<p>"+feature.properties.cmt.replace(/\n/g, '<br>')+"</p>";
 	popUpHTML += getLinksHTML(feature); 	// приклеим ссылки
 	//if(feature.properties.name) popUpHTML = "<b>"+feature.properties.name+"</b> "+popUpHTML;
 	if(popUpHTML) {

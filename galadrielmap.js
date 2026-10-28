@@ -1622,7 +1622,8 @@ for(let layer of inLayer.getLayers()){
 			//console.log('[delShapes] editabled layer',layer);
 			if(!realy) continue
 			if(layer instanceof L.Path) {
-				layer.editor.deleteShapeAt(layer.getLatLngs()[0]);	// Мутный способ убрать слой с экрана, но я не вижу, как иначе.
+				if(typeof layer.getLatLngs()[0] !== 'undefined') layer.editor.deleteShapeAt(layer.getLatLngs()[0]);	// Мутный способ убрать слой с экрана, но я не вижу, как иначе.
+				// а иначе - его и так уже нет?
 			}
 			else {
 				needUpdateSuperclaster = needUpdateSuperclaster || removeFromSuperclaster(inLayer,layer);	// могут быть кластеризованные точки, а так -- достаточно removeLayer
@@ -2555,8 +2556,8 @@ function flyByString(stringPos){
 /* Получает строку предположительно с координатами, и перемещает туда центр карты */
 //console.log('goToPositionButton',goToPositionButton.value,'goToPositionField',goToPositionField.value);
 if(!stringPos) stringPos = map.getCenter().lat+' '+map.getCenter().lng; 	// map -- глобально определённая карта
-stringPos = stringPos.trim();
-//console.log('[flyByString] stringPos=',stringPos);
+stringPos = stringPos.replace('[0]','lon ').replace('[1]','lat ').trim();
+//console.log('[flyByString] stringPos=',stringPos); return;
 	// Это написано с использованием аж трёх ИИ, сам я так и ниасилил регулярные выражения
 	// Но за то время, что я убил, добиваясь от ИИ правильного результата, я написал бы сам.
 	// Ещё и понимал бы, что здесь написано.
