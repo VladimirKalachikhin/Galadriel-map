@@ -48,7 +48,8 @@ This code is written without using AI, "best practices," OOP, and an IDE.
 
 
 ## Compatibility
-PHP7, Linux, OpenWRT, VenusOS. Modern browsers include mobile.
+PHP>=7, Linux, OpenWRT, VenusOS. Modern browsers include mobile.  
+You pay with performance for the fact that this works in PHP 8.
 
 ## Restrictions
 http, not https

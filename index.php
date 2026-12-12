@@ -75,7 +75,7 @@ else $HTTP_HOST = explode(':',$_SERVER['HTTP_HOST'])[0];	// ipv4 address
 // Не указан свой gpsdProxyHost, но указан $gpsdPROXYpath в params.php
 // тогда происходит импорт конфигурации из gpsdPROXY, где имеется список хостов, портов
 // на которых обслуживает gpsdProxy. Обычно один ipv4, и один ipv6
-if(!$gpsdProxyHost and $gpsdProxyHosts){	
+if(!isset($gpsdProxyHost) and isset($gpsdProxyHosts)){	// ненавижу PHP 8
 	$minLev = PHP_INT_MAX; $minLevInd = PHP_INT_MAX;
 	foreach($gpsdProxyHosts as $i => $gpsdProxyHost){
 		$lev = levenshtein($HTTP_HOST, $gpsdProxyHost[0]);
@@ -111,19 +111,19 @@ if($netAISconfig) {	// а это params.php от netAIS, который подк
 		$boatInfo = $saveBoatInfo;
 	}
 	else {
-		if(!$boatInfo['shipname']) $boatInfo['shipname'] = $saveBoatInfo['shipname'];
-		if(!$boatInfo['mmsi']) $boatInfo['mmsi'] = $saveBoatInfo['mmsi'];
-		if(!$boatInfo['length']) $boatInfo['length'] = $saveBoatInfo['length'];
-		if(!$boatInfo['beam']) $boatInfo['beam'] = $saveBoatInfo['beam'];
-		if(!$boatInfo['to_bow']) $boatInfo['to_bow'] = $saveBoatInfo['to_bow'];
-		if(!$boatInfo['to_stern']) $boatInfo['to_stern'] = $saveBoatInfo['to_stern'];
-		if(!$boatInfo['to_port']) $boatInfo['to_port'] = $saveBoatInfo['to_port'];
-		if(!$boatInfo['to_starboard']) $boatInfo['to_starboard'] = $saveBoatInfo['to_starboard'];
+		if(!@$boatInfo['shipname']) $boatInfo['shipname'] = $saveBoatInfo['shipname'];
+		if(!@$boatInfo['mmsi']) $boatInfo['mmsi'] = @$saveBoatInfo['mmsi'];
+		if(!@$boatInfo['length']) $boatInfo['length'] = @$saveBoatInfo['length'];
+		if(!@$boatInfo['beam']) $boatInfo['beam'] = @$saveBoatInfo['beam'];
+		if(!@$boatInfo['to_bow']) $boatInfo['to_bow'] = @$saveBoatInfo['to_bow'];
+		if(!@$boatInfo['to_stern']) $boatInfo['to_stern'] = @$saveBoatInfo['to_stern'];
+		if(!@$boatInfo['to_port']) $boatInfo['to_port'] = @$saveBoatInfo['to_port'];
+		if(!@$boatInfo['to_starboard']) $boatInfo['to_starboard'] = @$saveBoatInfo['to_starboard'];
 	}
 	unset($saveBoatInfo);
 }
-if(!$boatInfo['shipname']) $boatInfo['shipname'] = (string)uniqid();
-if(!$boatInfo['mmsi']) $boatInfo['mmsi'] = str_pad(substr(crc32($boatInfo['shipname']),0,9),9,'0'); 	// левый mmsi, похожий на настоящий -- для тупых, кому не всё равно (SignalK, к примеру)
+if(!@$boatInfo['shipname']) $boatInfo['shipname'] = (string)uniqid();
+if(!@$boatInfo['mmsi']) $boatInfo['mmsi'] = str_pad(substr(crc32($boatInfo['shipname']),0,9),9,'0'); 	// левый mmsi, похожий на настоящий -- для тупых, кому не всё равно (SignalK, к примеру)
 if(!@$boatInfo['collisionDistance']) $boatInfo['collisionDistance'] = ($collisionDistance)? $collisionDistance : 10;	// gpsdPROXY's params.php
 if(!@$boatInfo['dangerDepth']) $boatInfo['dangerDepth'] = $dangerDepth;	// gpsdPROXY's params.php
 if(!@$boatInfo['shallowDepth']) $boatInfo['shallowDepth'] = $shallowDepth;	// gpsdPROXY's params.php
@@ -166,7 +166,7 @@ if($tileCacheControlURI){	// мы знаем про GaladrielCache
 			// $appLocale - из internationalisation
 			if($mapName == 'COVER') $isCOVERpresent = true;	// не будем включать в список карт карту покрытия, но отметим, что она есть
 			else {
-				if($mapHumanNames[$appLocale]) $mapsInfo[$mapName] = $mapHumanNames[$appLocale];
+				if(isset($mapHumanNames[$appLocale])) $mapsInfo[$mapName] = $mapHumanNames[$appLocale];
 				else $mapsInfo[$mapName] = $mapHumanNames['en'];	// там заведомо есть
 				$l = mb_strlen($mapsInfo[$mapName]);
 				if($l>$maxStrLength) $maxStrLength = $l;
@@ -197,7 +197,7 @@ if($trackDir) {
 		// 2) системно узнать системную локаль, и установить её. Но локаль юзера веб-сервера может быть абстрактной.
 		// 3) не пользоваться pathinfo (и basename)
 		//$name=basename($name,'.gpx'); 	// 
-		$name=pathinfo($name)['filename'];
+		$name=pathinfo($name)['filename'];	// вроде бы, оно норм с русскими буквами
 		//$name=explode('.gpx',end(explode('/',$name)))[0]; 	
 		//echo "name=$name;<br><br>\n";
 	}); 	// 
@@ -269,6 +269,8 @@ $mob_markerImg = 'data: ' . mime_content_type($imgFileName) . ';base64,' . $mob_
     <link rel="stylesheet" href="leaflet-sidebar-v2/css/leaflet-sidebar.min.css" />
 	<script src="leaflet-sidebar-v2/js/leaflet-sidebar.min.js"></script>
 
+    <link rel="stylesheet" href="maplibre-gl/dist@v6.20/maplibre-gl.css" />
+
     <script src="L.TileLayer.Mercator/src/L.TileLayer.Mercator.js"></script>
 
     <script src="Leaflet.RotatedMarker/leaflet.rotatedMarker.js"></script>
@@ -309,6 +311,17 @@ html, body, #mapid {
    </style>
 </head>
 <body>
+<?php // К сожалению, эта фигня понимается только и исключительно командой import,
+// поэтому реальные пути есть ещё и в galadrielmap.js. Причём вставить переменную в эту фигню невозможно. Дебилы, б... ?>
+<script type="importmap">
+{
+"imports": {
+	"leaflet" : "./leaflet/leaflet-global.js",
+	"maplibre-gl" : "./maplibre-gl/dist@v6.20/maplibre-gl.mjs",
+	"maplibre-gl-leaflet" : "./maplibre-gl-leaflet/dist@0.1.4/leaflet-maplibre-gl.mjs"
+}
+}
+</script>
 <?php /*/ ?>
 <div id='infoBox' style='font-size: 90%; position: absolute;'>
 </div>
@@ -443,11 +456,11 @@ foreach($trackInfo as $trackName) {
 		<div class="leaflet-sidebar-pane" id="measure" style="padding-bottom:1rem;">
 			<h1 class="leaflet-sidebar-header leaflet-sidebar-close"> <?=$measureHeaderTXT?> <span class="leaflet-sidebar-close-icn"><img src="img/Triangle-left.svg" alt="close" height="100%"></span></h1>
 			<?php // Кнопки создания/редактирования маршрута ?>
-			<div id='routeControls' class="routeControls" style="width:94%; margin:1em 0.5rem;text-align:center;">
+			<div id='routeControls' class="routeControls" style="width:94%; margin:1em 0.5em;text-align:center;">
 				<input type="radio" name="routeControl" class='L' id="routeCreateButton"
 					onChange="
 						startEditing();
-						//WPTbuttonsReady();	// Может быть, оно не надо? Кнопка Следовать появится после повторной активации режима редактирования. Типа, после завершения рисования...
+						WPTbuttonsReady();	// Может быть, оно не надо? Кнопка Следовать появится после повторной активации режима редактирования. Типа, после завершения рисования...
 					"
 				>
 				<label for="routeCreateButton"><?=$routeControlsBeginTXT?></label>
@@ -482,10 +495,10 @@ foreach($trackInfo as $trackName) {
 			<?php // Управление следованием по маршруту ?>
 <?php if($privileged){	// для пользователя со всеми правами ?>
 <?php //if($gpsdProxyHost and $gpsdProxyPort){	// Определён сервис координат. Однако, что мешает готовить и без? ?>
-			<div style="margin: 2.5em 0;text-align: center;width:96%;">
-				<button id="prevWPTbutton" disabled onClick="prevWPT();" style="font-size:200%;padding:0 0.2em;">◁</button>
-				<button id="followWPTbutton" disabled  style="vertical-align:top;padding:0.7em 1.3em;margin:0.1em 0.5em;"><?=$followWPTbuttonTXT?></button>
-				<button id="nextWPTbutton" disabled onClick="nextWPT();" style="font-size:200%;padding:0 0.2em;">▷</button>
+			<div id="followButtonsBlock" style="margin: 2.5em 0;text-align: center;width:96%;">
+				<button id="prevWPTbutton" onClick="prevWPT();" style="font-size:200%;padding:0 0.2em;">◁</button>
+				<button id="followWPTbutton" style="vertical-align:top;padding:0.7em 1.3em;margin:0.1em 0.5em;"><?=$followWPTbuttonTXT?></button>
+				<button id="nextWPTbutton" onClick="nextWPT();" style="font-size:200%;padding:0 0.2em;">▷</button>
 			</div>
 <?php //};	// Определён сервис координат ?>
 <?php }; // для пользователя со всеми правами ?>	
@@ -505,18 +518,25 @@ foreach($trackInfo as $trackName) {
 			</ul>
 <?php if($privileged){	// для пользователя со всеми правами ?>
 			<?php // Сохранение маршрута ?>
-			<div style="width:94%;margin:1em 0.5rem;text-align:center;">
-				<h3><?=$routeSaveTitle?></h3>
-				<input id = 'routeSaveName' type="text" title="<?=$routeSaveTXT?>" placeholder='<?=$routeSaveTXT?>' size='255' style='width:95%;font-size:120%;'>
-				<textarea id = 'routeSaveDescr' title="<?=$routeSaveDescrTXT?>" rows='3' cols='255' placeholder='<?=$routeSaveDescrTXT?>' style='width:95%;'></textarea><br>
-				<button type='submit' class='okButton' style="float:right;"	onClick="DOsaveGPX();">
-					<img src="img/ok.svg" title="<?=$okTXT?>" alt="<?=$okTXT?>" style="width:var(--font-size);">
-				</button>
-				<button onClick='routeSaveName.value=""; routeSaveDescr.value="";' type='reset' class='okButton' style="float:left;">
-					<img src="img/no.svg" title="<?=$clearTXT?>" alt="<?=$clearTXT?>" style="width:var(--font-size);">
-				</button>
-				<div id="routeSaveMessage" style="margin: 1rem;"></div>
-			</div>			
+			<div style="width:94%; margin:1em 0.5em;text-align:center;">
+				<div id="saveRouteButtonsBlock">
+<?php if(isset($autoRouter)){ ?>
+					<button id="autoRouteButton" type='submit' style="width:75%;" onClick="DOsaveGPX(runAutoRouter);">
+						<?=$autoRouteButtonTXT?>
+					</button>
+<?php } ?>
+					<h3 style="margin-bottom:0.2em;"><?=$routeSaveTitle?></h3>
+					<input id = 'routeSaveName' type="text" title="<?=$routeSaveTXT?>" placeholder='<?=$routeSaveTXT?>' size='255' style='width:95%;font-size:120%;'>
+					<textarea id = 'routeSaveDescr' title="<?=$routeSaveDescrTXT?>" rows='3' cols='255' placeholder='<?=$routeSaveDescrTXT?>' style='width:95%;'></textarea><br>
+					<button type='submit' class='okButton' style="float:right;"	onClick="DOsaveGPX();">
+						<img src="img/ok.svg" title="<?=$okTXT?>" alt="<?=$okTXT?>" style="width:var(--font-size);">
+					</button>
+					<button type='reset' onClick='routeSaveName.value=""; routeSaveDescr.value="";' class='okButton' style="float:left;">
+						<img src="img/no.svg" title="<?=$clearTXT?>" alt="<?=$clearTXT?>" style="width:var(--font-size);">
+					</button>
+				</div>
+				<div id="routeSaveMessage" style="width:94%; margin:2em 0.5em 0;"></div>
+			</div>
 <?php }; // для пользователя со всеми правами ?>	
 		</div>
 		<!-- Места и маршруты -->
@@ -813,58 +833,67 @@ var clientName = storageHandler.restore('clientName') || '';	// имя экзе�
 var remImPx = parseFloat(getComputedStyle(document.documentElement).fontSize);
 // Интернационализация
 var showMapsTogglerTXT = [<?=$showMapsTogglerTXT?>];	// подписи на кнопке все/избранные карты
-var downloadLoaderIndicatorOnTXT = '<?=$downloadLoaderIndicatorOnTXT?>';
-var downloadLoaderIndicatorOffTXT = '<?=$downloadLoaderIndicatorOffTXT?>';
-var copyToClipboardMessageOkTXT = '<?=$copyToClipboardMessageOkTXT?>';
-var copyToClipboardMessageBadTXT = '<?=$copyToClipboardMessageBadTXT?>';
-var dashboardDepthMesTXT = '<?=$dashboardDepthMesTXT?>';
-var dashboardMeterMesTXT = '<?=$dashboardMeterMesTXT?>';
-var dashboardKiloMeterMesTXT = '<?=$dashboardKiloMeterMesTXT?>';
-var dashboardCourseTXT = '<?=$dashboardCourseTXT?>';
-var dashboardCourseAltTXT = '<?=$dashboardCourseAltTXT?>';
-var dashboardHeadingTXT = '<?=$dashboardHeadingTXT?>';
-var dashboardHeadingAltTXT = '<?=$dashboardHeadingAltTXT?>';
-var dashboardMHeadingTXT = '<?=$dashboardMHeadingTXT?>';
-var dashboardMHeadingAltTXT = '<?=$dashboardMHeadingAltTXT?>';
-var latTXT = '<?=$latTXT?>';
-var longTXT = '<?=$longTXT?>';	
+var downloadLoaderIndicatorOnTXT = '<?=@$downloadLoaderIndicatorOnTXT?>';
+var downloadLoaderIndicatorOffTXT = '<?=@$downloadLoaderIndicatorOffTXT?>';
+var copyToClipboardMessageOkTXT = '<?=@$copyToClipboardMessageOkTXT?>';
+var copyToClipboardMessageBadTXT = '<?=@$copyToClipboardMessageBadTXT?>';
+var dashboardDepthMesTXT = '<?=@$dashboardDepthMesTXT?>';
+var dashboardMeterMesTXT = '<?=@$dashboardMeterMesTXT?>';
+var dashboardKiloMeterMesTXT = '<?=@$dashboardKiloMeterMesTXT?>';
+var dashboardCourseTXT = '<?=@$dashboardCourseTXT?>';
+var dashboardCourseAltTXT = '<?=@$dashboardCourseAltTXT?>';
+var dashboardHeadingTXT = '<?=@$dashboardHeadingTXT?>';
+var dashboardHeadingAltTXT = '<?=@$dashboardHeadingAltTXT?>';
+var dashboardMHeadingTXT = '<?=@$dashboardMHeadingTXT?>';
+var dashboardMHeadingAltTXT = '<?=@$dashboardMHeadingAltTXT?>';
+var latTXT = '<?=@$latTXT?>';
+var longTXT = '<?=@$longTXT?>';	
 var relBearingTXT = [<?=$relBearingTXT?>]
-var followWPTbuttonTXT = '<?=$followWPTbuttonTXT?>';
-var nofollowWPTbuttonTXT = '<?=$nofollowWPTbuttonTXT?>';
-var mapInfoComplexTXT = "<?=$mapInfoComplexTXT?>";
-var mapInfoProjectionTXT = "<?=$mapInfoProjectionTXT?>";
-var mapInfoMinZoomTXT = "<?=$mapInfoMinZoomTXT?>";
-var mapInfoMaxZoomTXT = "<?=$mapInfoMaxZoomTXT?>";
-var mapInfoBordersTXT = "<?=$mapInfoBordersTXT?>";
-var mapInfoVectorTXT = "<?=$mapInfoVectorTXT?>";
-var mapInfoRasterTXT = "<?=$mapInfoRasterTXT?>";
-var mapInfoStyleFileTXT = "<?=$mapInfoStyleFileTXT?>";
-var mapInfoLoadableTXT = "<?=$mapInfoLoadableTXT?>";
-var mapInfoUseProxyTXT = "<?=$mapInfoUseProxyTXT?>";
-var mapInfoSourceTXT = "<?=$mapInfoSourceTXT?>";
-var mapInfoDataTXT = "<?=$mapInfoDataTXT?>";
-var DEMcontourStepTXT = "<?=$DEMcontourStepTXT?>";
+var followWPTbuttonTXT = '<?=@$followWPTbuttonTXT?>';
+var nofollowWPTbuttonTXT = '<?=@$nofollowWPTbuttonTXT?>';
+var mapInfoComplexTXT = "<?=@$mapInfoComplexTXT?>";
+var mapInfoProjectionTXT = "<?=@$mapInfoProjectionTXT?>";
+var mapInfoMinZoomTXT = "<?=@$mapInfoMinZoomTXT?>";
+var mapInfoMaxZoomTXT = "<?=@$mapInfoMaxZoomTXT?>";
+var mapInfoBordersTXT = "<?=@$mapInfoBordersTXT?>";
+var mapInfoVectorTXT = "<?=@$mapInfoVectorTXT?>";
+var mapInfoRasterTXT = "<?=@$mapInfoRasterTXT?>";
+var mapInfoStyleFileTXT = "<?=@$mapInfoStyleFileTXT?>";
+var mapInfoLoadableTXT = "<?=@$mapInfoLoadableTXT?>";
+var mapInfoUseProxyTXT = "<?=@$mapInfoUseProxyTXT?>";
+var mapInfoSourceTXT = "<?=@$mapInfoSourceTXT?>";
+var mapInfoDataTXT = "<?=@$mapInfoDataTXT?>";
+var DEMcontourStepTXT = "<?=@$DEMcontourStepTXT?>";
+const autoRouteOkTXT = "<?=@$autoRouteOkTXT?>";
+const autoRouteErrTXT = "<?=@$autoRouteErrTXT?>";
+const autoRouteNoRouteTXT = "<?=@$autoRouteNoRouteTXT?>";
+const autoRouteStartUnsafeTXT = "<?=@$autoRouteStartUnsafeTXT?>";
+const autoRouteFinishUnsafeTXT = "<?=@$autoRouteFinishUnsafeTXT?>";
 // для загрузки Mapbox GL при необходимости. Из-за чего-то надо так.
-var mapboxGLscript = null;	// скрипт Mapbox GL, загружается при открытии соответствующей карты. Эти глобальные переменные ни нафиг не нужны, но если грузить скрипты Mapbox GL где-то в глубине -- при закрытии карты возникает мутная ошибка.
-var mapboxLeafletscript = null;	// скрипт mapbox-gl-leaflet
-var mapboxCountourscript = null;	// скрипт mapbox-contour
+//var mapboxGLscript = null;	// скрипт Mapbox GL, загружается при открытии соответствующей карты. Эти глобальные переменные ни нафиг не нужны, но если грузить скрипты Mapbox GL где-то в глубине -- при закрытии карты возникает мутная ошибка.
+//var mapboxLeafletscript = null;	// скрипт mapbox-gl-leaflet
+//var maplibreGL;	// сама библиотека. Объявление переменной здесь нужно для глобальности.
+//var mapboxCountourscript = null;	// скрипт mapbox-contour
+// Умолчальные значения (некоторых) переключателей
+if(typeof saveRouteButtonsBlock !== 'undefined') toggleDivDisable(saveRouteButtonsBlock,true);	// Выключает кнопки сохранения и автоматического маршрута
+WPTbuttonsOFF();	// Кнопки следования по маршруту
 // Карта
-var defaultMap = '<?=$defaultMap?>'; 	// Карта, которая показывается, если нечего показывать. Народ интеллектуальный ценз ниасилил.
+var defaultMap = '<?=@$defaultMap?>'; 	// Карта, которая показывается, если нечего показывать. Народ интеллектуальный ценз ниасилил.
 //if(! defaultMap) defaultMap = 'OpenTopoMap';	// Эти суки стали бороться с русскими, и забанили OpenTopoMap
-if(! defaultMap) defaultMap = 'osmmapMapnik';
+if(!defaultMap) defaultMap = 'osmmapMapnik';
 var defaultCenter = <?php echo $defaultCenter ? $defaultCenter : 'undefined';?>; 	// начальная точка, {lat: 99, lng: 99}
-if(! defaultCenter) defaultCenter = {"lat": 55.754, "lng": 37.62}; 	
+if(!defaultCenter) defaultCenter = {"lat": 55.754, "lng": 37.62}; 	
 var showMapsList = storageHandler.restore('showMapsList') || [];	// массив названий избранных карт
 var savedLayers = []; 	// массив для хранения объектов, когда они не на карте. Типа - кеш объектов.
-var tileCacheURI = '<?=$tileCacheURI?>'; 	// адрес источника карт, используется в displayMap
-var tileCacheControlURI = '<?=$tileCacheControlURI?>'; // адрес управляющего интерфейса GaladrielCache
+var mapTilesURI = '<?=@$mapTilesURI?>'; 	// адрес источника карт, используется в displayMap
+var tileCacheControlURI = '<?=@$tileCacheControlURI?>'; // адрес управляющего интерфейса GaladrielCache
 var additionalTileCachePath = ''; 	// дополнительный кусок пути к тайлам между именем карты и /z/x/y.png Используется в версионном кеше, например, в погоде. Без / в конце, но с / в начале, либо пусто. Присваивается в javascriptOpen в параметрах карты. Или ещё где-нибудь.
 var startCenter = storageHandler.restore('startCenter'); 	// storageHandler from galadrielmap.js
 if(! startCenter) startCenter = defaultCenter; 	// начальная точка
 var startZoom = storageHandler.restore('startZoom'); 	// storageHandler from galadrielmap.js
 if(! startZoom) startZoom = 12; 	// начальный масштаб
 var userMoveMap = true; 	// флаг для отделения собственных движений карты от пользовательских. Считаем все пользовательскими, и только где надо - выставляем иначе
-var autoUpdateMap = '<?=$autoUpdateMap?>'; 	// Автоматически обновлять карту через указанный в описании карты срок годности
+var autoUpdateMap = '<?=@$autoUpdateMap?>'; 	// Автоматически обновлять карту через указанный в описании карты срок годности
 // ГПС
 <?php if($gpsdProxyHost and $gpsdProxyPort){	// Определён сервис координат ?>
 // поскольку теперь есть TPV и ATT, не вся требуемая информация поступает в одном сообщениии,
@@ -899,16 +928,16 @@ var AISshipTypeTXT = {
 }
 // Loader
 var downJob = false; 	// флаг - не создаётся ли задание на скачивание
-var isCOVERpresent = '<?=$isCOVERpresent?>';
+var isCOVERpresent = '<?=@$isCOVERpresent?>';
 // Пути и маршруты
 var editorEnabled = false;	// семафор, что можно использовать редактирования
 // Путь
-var currentTrackServerURI = '<?=$currentTrackServerURI?>'; 	// адрес для подключения к сервису, отдающему сегменты текущего трека
-var trackDirURI = '<?=$trackDir?>'; 	// адрес каталога с треками
-var routeDirURI = '<?=$routeDir?>'; 	// адрес каталога с маршрутами
-var routeDir = '<?=$routeDir?>'; 	// каталог с маршрутами на сервере
-var currentTrackName = '<?=$currentTrackName?>'; 	// имя текущего (пишущегося сейчас) трека
-var updateRouteServerURI = '<?=$updateRouteServerURI?>'; 	// url службы динамического обновления маршрутов
+var currentTrackServerURI = '<?=@$currentTrackServerURI?>'; 	// адрес для подключения к сервису, отдающему сегменты текущего трека
+var trackDirURI = '<?=@$trackDir?>'; 	// адрес каталога с треками
+var routeDirURI = '<?=@$routeDir?>'; 	// адрес каталога с маршрутами
+var routeDir = '<?=@$routeDir?>'; 	// каталог с маршрутами на сервере
+var currentTrackName = '<?=@$currentTrackName?>'; 	// имя текущего (пишущегося сейчас) трека
+var updateRouteServerURI = '<?=@$updateRouteServerURI?>'; 	// url службы динамического обновления маршрутов
 res = storageHandler.restore('currTrackSwitch');
 if(res != null) currTrackSwitch.checked = Boolean(res);
 res = storageHandler.restore('SelectedRoutesSwitch');
@@ -976,6 +1005,9 @@ var lastSuperClusterUpdatePosition = [[0,0],0];	// [<LatLng>,<zoom>] точка 
 
 // Waypoints
 
+// AutoRoute
+const autoRouter = '<?=@$autoRouter?>';
+
 
 // Поехали
 // Определим карту
@@ -1026,10 +1058,12 @@ const hRotateDelta = 15;	// единичный угол поворота пан�
 const vRotateDelta = 3;	// единичный угол поворота панорамы по вертикали
 const distanceDelta = 100;	// м, шаг панорамирования
 var cameraOptions = {};	// параметры камеры, как они указаны в доке на maplibre
-res = storageHandler.restore('DisplayPANOswitch');
-if(res != null) DisplayPANOswitch.checked = Boolean(res); 	// показывать управление панорамой
-if(DisplayPANOswitch.checked) panoControlTab.style.display='';
-else panoControlTab.style.display='none';
+if(typeof DisplayPANOswitch !== 'undefined'){
+	let res = storageHandler.restore('DisplayPANOswitch');
+	if(res != null) DisplayPANOswitch.checked = Boolean(res); 	// показывать управление панорамой
+	if(DisplayPANOswitch.checked) panoControlTab.style.display='';
+	else panoControlTab.style.display='none';
+};
 clientNameInput.value = clientName;
 
 // Панель управления
@@ -1299,7 +1333,7 @@ else if(document.getElementById(defaultMap)) selectMap(document.getElementById(d
 if(isCOVERpresent) coverage();	// Восстановим показ карты покрытия. Хотя состояние переключателя карты покрытия не сохраняется, firefox сохраняет состояние переключателя при простой перезагрузке страницы.
 <?php }; // для пользователя со всеми правами ?>	
 <?php } else {	// мы не знаем про GaladrielCache ?>
-L.tileLayer(tileCacheURI, {"minZoom":4,"maxZoom":18}).addTo(map);
+L.tileLayer(mapTilesURI, {"minZoom":4,"maxZoom":18}).addTo(map);
 <?php }?>
 
 <?php if($privileged){	// для пользователя со всеми правами ?>
@@ -1319,9 +1353,9 @@ tileGrid.createTile = function (coords) {
 if( !downJob) dwnldJobZoom.innerText = map.getZoom(); 	// текущий масштаб отобразим на панели скачивания
 if(isCOVERpresent) cover_zoom.innerText = map.getZoom()+8;
 
+<?php }; // для пользователя со всеми правами ?>	
 // Границы карт
 var mapBoundsLayer = L.layerGroup();
-<?php }; // для пользователя со всеми правами ?>	
 
 restoreDisplayedRoutes();	// Восстановим показываемые из gpx пути
 // Рисование маршрута
@@ -1611,9 +1645,11 @@ function spatialWebSocketStart(){
 /**/
 let checkDataFreshInterval;	// объект периодического запуска проверки времени последнего обновления данных.	Оказывается, я, ..., использую "замыкания". Но это не нарочно, просто я хотел ограничить область видимиости.
 if(!DisplayAISswitch.checked) subscribe = subscribe.filter(i=>i!='AIS');
-if(!DisplayPANOswitch.checked) {
-	delete WATCHgreeting.PANOrole;
-	subscribe = subscribe.filter(i=>i!='PANO');
+if(typeof DisplayPANOswitch !== 'undefined'){
+	if(!DisplayPANOswitch.checked) {
+		delete WATCHgreeting.PANOrole;
+		subscribe = subscribe.filter(i=>i!='PANO');
+	};
 };
 
 //console.log('gpsdProxyHost:',"ws://<?php echo "$gpsdProxyHost:$gpsdProxyPort"?>");
@@ -2287,7 +2323,7 @@ function routeUpdate(changedRouteNames) {
 т.е., слои, для которых есть известные файлы.
 Вызывается из-под realtime 
 */
-//console.log('[routeUpdate] changedRouteNames:',changedRouteNames);
+//console.log('[routeUpdate] changedRouteNames:',changedRouteNames); return;
 if(routeDisplayed.innerHTML.trim() == "") { 	// не показывается ни одного маршрута
 	updateRoutesInterval = clearInterval(updateRoutesInterval); 	// прекратим следить за изменениями
 	return;
@@ -2302,8 +2338,11 @@ for(const name of changedRouteNames){
 	if(!routeDisplayedLi) continue;	// li с таким значением нет в routeDisplayed
 	// Итак, слой показывается, но файл, из которого сделан этот слой, изменился. Нами или кем-то. 
 	if(currentRoute == savedLayers[name]){	// Однако, слой с изменённым файлом сейчас редактируется
+		// Может быть, следует как-то сигнализировать, что редактирумый слой сделан из файла, и этот файл изменился?
+	}
+	else{
+		displayRoute(routeDisplayedLi,true); 	// перересуем слой
 	};
-	displayRoute(routeDisplayedLi,true); 	// перересуем слой
 	// В результате, savedLayers[routeName] не тот savedLayers[routeName], который, возможно
 	// был currentRoute.
 	//if(currentRoute && incurrentRoute) currentRoute.addLayer(savedLayers[name]);

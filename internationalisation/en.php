@@ -200,4 +200,11 @@ $DEMcontourStepTXT = "Contour lines step is";
 
 $shallowDepthTXT = "Shallow";
 $dangerDepthTXT = "Danger depth";
+
+$autoRouteButtonTXT = 'AutoRoute';
+$autoRouteOkTXT = 'The route creation process has been launched.';
+$autoRouteErrTXT = 'The route creation process could not be launched.';
+$autoRouteNoRouteTXT = 'The route could not be create: the path was not found.';
+$autoRouteStartUnsafeTXT = 'The route could not be create: the starting point is unsafe.';
+$autoRouteFinishUnsafeTXT = 'The route could not be create: the finish point is unsafe.';
 ?>

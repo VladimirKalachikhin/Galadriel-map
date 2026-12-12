@@ -143,6 +143,10 @@ $pointsButtonsConfig = array(
 //	array('BuoyBorder','BuoyS','BuoyAxial')
 );
 
+// Автоматическое построение маршрута
+// Automatic route planning
+$autoRouter = 'http://stagerlaptop.local:8080/autoRouterRUN.php?sourcegpx={sourcegpx}&targetgpx={targetgpx}';
+
 // Системные параметры System
 // строка запуска консольного интерпретатора php
 // Если не указано, автоматически будет предпринята попытка определить фактически используемую строку запуска.

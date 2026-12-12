@@ -131,7 +131,7 @@ disablePANOcontrols()
 sendCameraCommand(command)
 
 // Общие функции
-loadScriptSync(scriptURL)	Синхронная загрузка javascript
+toggleDivDisable(div, disable) Внутри указанного div переключает все интерактивные элементы в состояние, указанное параметром disable.
 // Отправка сообщений
 sendWATCH()
 sendMessage(message='')
@@ -144,6 +144,8 @@ isValidTile(z, x, y) проверяет, номер тайла ли
 
 atou(b64)		ASCII to Unicode (decode Base64 to original data)
 utoa(data)		Unicode to ASCII (encode data to Base64)
+getFileNameAndExtension(filePath)
+function extractJson(str) Поиск первого вхождения объекта json, {} или []
 
 realtime(dataUrl,fUpdate)
 
@@ -268,7 +270,7 @@ toSave['showRoutes'] = openedNames;
 toSave['currTrackSwitch'] = currTrackSwitch.checked;
 if(typeof loggingSwitch !== 'undefined') toSave['loggingSwitch'] = loggingSwitch.checked;
 toSave['SelectedRoutesSwitch'] = SelectedRoutesSwitch.checked;
-toSave['DisplayPANOswitch'] = DisplayPANOswitch.checked;
+if(typeof DisplayPANOswitch !== 'undefined') toSave['DisplayPANOswitch'] = DisplayPANOswitch.checked;
 toSave['minWATCHinterval'] = minWATCHinterval;
 toSave['showMapsList'] = showMapsList;
 storageHandler.save(toSave);
@@ -323,8 +325,8 @@ if(map.hasLayer(tileGrid)) displayMapBounds();	// перерисуем гран�
 async function displayMap(mapname,mapParm={}) {
 //console.log('[displayMap] mapname=',mapname,'mapParm:',JSON.stringify(mapParm));
 if(savedLayers[mapname] == null) {
-	// вот тут надо await, а надо?
-	const layer = realDisplayMap(mapname,mapParm);	
+	// вот тут надо await, а надо? Теперь, когда maplibre и прочие загружаются асинхронно, б... - надо.
+	const layer = await realDisplayMap(mapname,mapParm);	
 	if(layer == null) return;
 	if(typeof layer.options.javascriptOpen === 'function') {
 		layer.options.javascriptOpen(layer);
@@ -352,32 +354,24 @@ if(map.hasLayer(tileGrid)) displayMapBounds();	// перерисуем гран�
 }; // end function displayMap
 
 
-function contourLines(mapname,mapParm={}){
-/**/
-//console.log('[contourLines] mapname=',mapname,'mapParm:',mapParm);
-let realContourLinesCounter = 1;
-const realContourLinesCounterLimit = 100;
-
-if(!mapParm.clientData) mapParm.clientData = {};
-if(!mapParm.clientData.DEMthresholds) mapParm.clientData.DEMthresholds = {
-	// zoom: [minor, major]
-	11: [100, 500],
-	12: [50, 500],
-	13: [10, 200],
-	14: [5, 100],
-	15: [2, 50]
-};
-
-function realContourLines(maplibreMap){
-//console.log('[realContourLines] maplibreMap:',maplibreMap,'mapParm:',mapParm);
-if(maplibreMap.isStyleLoaded()){	// однако, эта функция по непонятным причинам может никогда не вернуть true
-	//console.log('[realContourLines] isStyleLoaded() сработала на realContourLinesCounter=',realContourLinesCounter);
-	//console.log('[realContourLines] maplibreMap style:',maplibreMap.getStyle());
+async function contourLines(layer,mapParm={}){
+/* Вызывается по gl.on('add',()=>{} , в результате layer - "нормальный" слой maplibre-leaflet
+*/
+// В этот момент getMaplibreMap уже есть (ну, должна)
+//console.log('[contourLines] layer:',layer);
+const maplibreMap = layer.getMaplibreMap();	// получаем карту maplibre. Она уже есть, но ещё не загружена.
+//console.log('[contourLines] layerMap:',maplibreMap);
+maplibreMap.on('load', async () => {
+	// Делаем всё для рисования горизонталей только после того, как карта загрузится.
+	// В этот момент isStyleLoaded. Ну, должен.
+	//console.log('[contourLines] On Load: isStyleLoaded:',maplibreMap.isStyleLoaded(),'mapParm:',mapParm);
+	
 	const style = maplibreMap.getStyle();
 	let layer;
 	for(layer of style.layers){
 		// Только в слое с ContourLines в имени будем рисовать горизонтали!
 		// А вот должен ли он быть обязательно типа hillshade?
+		//console.log('[contourLines] ');
 		//if((layer.type == 'hillshade') && (layer.id.includes('ContourLines'))){
 		if(layer.id.includes('ContourLines')){
 			//console.log('[realContourLines] слой',layer.id,'является тонировкой рельефа');
@@ -387,29 +381,10 @@ if(maplibreMap.isStyleLoaded()){	// однако, эта функция по н�
 	};
 	//if((layer.type != 'hillshade') || (!layer.id.includes('ContourLines'))) return;	// слоя hillshade с нужным именем в карте maplibre нет.
 	if(!layer.id.includes('ContourLines')) return;	// слоя hillshade с нужным именем в карте maplibre нет.
-	//console.log('[realContourLines] Загружена ли maplibre-contour?:',mapboxCountourscript);
-	if(!mapboxCountourscript){	// библиотека maplibre-contour ещё не загружена
-		if(mapboxCountourscript=loadScriptSync("maplibre-contour/dist/index.js")) console.log("[realDisplayMap] maplibre-contour is loaded");
-		else return;	// не удалось загрузить библиотеку maplibre-contour
-	};
 
-	// У этих придурков "The URL must be absolute, containing the scheme, authority and path components." https://maplibre.org/maplibre-style-spec/glyphs/
-	//console.log(window.location.origin,window.location.pathname);
-	// Ещё у этих придурков не работают функции getGlyphs() и setGlyphs().
-	// Однако, версия @5.19.0 (последняя на...), имеет встроенный шрифт, и может обходиться без glyphs.
-	// Но она на 300K больше.
-	// Но @5.19.0 не падает на .getStyle() после замены glyphs в setStyle
-	if(!style.glyphs) {
-		console.log('[realContourLines] no glyphs, adding and waiting further');
-		//maplibreMap.setGlyphs(`${window.location.origin}${window.location.pathname}styles/fonts/{fontstack}/{range}.pbf`);
-		style.glyphs = `${window.location.origin}${window.location.pathname}styles/fonts/{fontstack}/{range}.pbf`;
-		maplibreMap.setStyle(style);	// стиль будет полностью заменён?, потому что изменён glyphs
-		setTimeout(realContourLines,10,maplibreMap);	// запустим ожидание обновления стиля. Строго говоря, даже повторная проверка на наличие слоя hillshade будет уместна - вдруг его кто-то удалит?
-		return;	// и на этом всё, ибо считаем, что без glyphs упс.
-	};
+	// Проверять на наличие шрифтов не будем, ибо версия >=@5.19.0 имеет встроенный шрифт, и может обходиться без glyphs.
 
 	//console.log('[realContourLines] Стиль есть, можно рисовать карту',maplibreMap.getStyle())
-	// Итак, glyphs есть. Пора рисовать горизонтали.
 	//console.log('[realContourLines] Объект sources для найденного слоя типа hillshade:',style.sources[layer.source]);
 	//console.log('[realContourLines] Объект sources:',style.sources);
 	// Авотхрен. В версии 2.2.1 в этот момент уже загружены json по url, и там есть как "tiles" {}, так и "url" с json.
@@ -426,25 +401,21 @@ if(maplibreMap.isStyleLoaded()){	// однако, эта функция по н�
 	//console.log('[realContourLines] Объект sources для найденного слоя типа hillshade с DEMsourceName:',DEMsourceName,maplibreMap.getSource(DEMsourceName));	// Параметром должен быть не layer.id, как можно было бы подумать, а идентификатор источника, которых у layer может быть много.
 	const url = maplibreMap.getSource(DEMsourceName).tiles[0];
 	const maxzoom = style.sources[layer.source].maxzoom || 17;
+	const minzoom = style.sources[layer.source].minzoom || 0;
 	//console.log('[realContourLines] url=',url,'maxzoom=',maxzoom);
+
+	// mapParm тут из контекста, т.е. та переменная, которая была передана в function contourLines.
+	// А туда, в свою очередь, должна передаваться та переменная, которая mapParm мультислоя, в котором этот.
+	// Вся эта пурга - чтобы донести mapParm до скрипта $clientData['javascriptOpen']
 	let DEMencoding;
 	DEMencoding = mapParm.clientData.DEMencoding;
 	if(DEMencoding != 'mapbox') DEMencoding = 'terrarium';
-	let demSource = new mlcontour.DemSource({
-		"url" : url,
-		// А какого хрена кодировка DEM не указывается в стиле, если там есть "type": "hillshade"?
-		// а потому что для hillshade не нужна абсолютная высота, а относительные одинаковые в обоих кодировках.
-		// "mapbox" or "terrarium" default="terrarium"
-		"encoding" : DEMencoding, 
-		"maxzoom" : maxzoom,
-		"worker" : true, // offload isoline computation to a web worker to reduce jank
-		cacheSize: 100, // number of most-recent tiles to cache
-		timeoutMs: 10_000, // timeout on fetch requests
-	});
-	demSource.setupMaplibre(maplibregl);
-	// Then configure a new contour source and add it to your map:
+	if(!mapParm.clientData) mapParm.clientData = {};
 	/*/
-	The demSource.contourProtocolUrl thresholds parameter in MapLibre/maplibre-contour defines elevation intervals for minor and major contour lines, mapped by zoom level (zoom: [minor, major]). It controls which contour lines are displayed (e.g., every 50m/200m or 20m/100m) to reduce clutter at different map scales. 
+	The demSource.contourProtocolUrl thresholds parameter in MapLibre/maplibre-contour defines 
+	elevation intervals for minor and major contour lines, mapped by zoom level (zoom: [minor, major]). 
+	It controls which contour lines are displayed (e.g., every 50m/200m or 20m/100m) to reduce clutter 
+	at different map scales. 
 	Common Threshold Configurations (Zoom: [Minor, Major]):
 		Detailed (Zoom 14+): 14: [50, 200] or 14: [20, 100] for high-resolution terrain.
 		Mid-range (Zoom 11-13): 11: [200, 1000], 12: [100, 500].
@@ -454,106 +425,115 @@ if(maplibreMap.isStyleLoaded()){	// однако, эта функция по н�
 		Structure: Defines when to show lighter, thin lines (minor) and darker, thick lines (major).
 		Alternative Inline Format: In URLs, these can be specified as 11*250*1000 (Zoom * Minor * Major).
 	/*/    
-	maplibreMap.addSource("contourSource", {
-		"type": "vector",
-		"tiles": [
-			demSource.contourProtocolUrl({
-				// convert meters to feet, default=1 for meters
-				//"multiplier": 3.28084,
-				"thresholds": mapParm.clientData.DEMthresholds,
-				// optional, override vector tile parameters:
-				"contourLayer": "contours",
-				"elevationKey": "ele",	// имя свойства mlcontour в maplibre style
-				"levelKey": "level",	// "major" contours have level=1, "minor" have level=0
-				"overzoom": 1,
-				//"extent": 4096,
-				//"buffer": 1,
-			})
-		],
-		"maxzoom": maxzoom
-	});
-	// Then add contour line and label layers:
-	maplibreMap.addLayer({
-		"id": "contourLines",	// Подразумевается, что там высот < 0 нет, хотя никто не запрещает.
-		"type": "line",
-		"source": "contourSource",
-		"source-layer": "contours",
-		"filter": ["!=", ["get", "ele"], 0],
-		"paint": {
-			//"line-color": "rgba(0,0,0, 30%)",
-			"line-color": "rgba(230,135,30, 75%)",
-			//"line-color": "red",
-			// level = highest index in thresholds array the elevation is a multiple of
-			"line-width": ["match", ["get", "level"], 1, 1, 0.5],
-		},
-	});
-	maplibreMap.addLayer({
-		"id": "contourLabels",
-		"type": "symbol",
-		"source": "contourSource",
-		"source-layer": "contours",
-		"filter": ["all",
-			["!=", ["get", "ele"], 0],
-			[">", ["get", "level"], 0]
-		],
-		"layout": {
-			"symbol-placement": "line",
-			"text-size": 10,
-			//"text-field": ["concat", ["number-format", ["get", "ele"], {}], "'"],
-			"text-field": ["number-format", ["get", "ele"], {}],
-			"text-font": ["Noto Sans Bold"],
-		},
-		"paint": {
-			"text-color": "rgba(230,135,30, 75%)",
-			"text-halo-color": "white",
-			"text-halo-width": 1,
-		},
-	});
-	//console.log('[realContourLines] Созданы горизонтали на карте',maplibreMap);
-}
-else {
-	//console.log('[realContourLines] Стилей ещё нет, ждём','realContourLinesCounter=',realContourLinesCounter,'realContourLinesCounterLimit=',realContourLinesCounterLimit);
-	if(realContourLinesCounter < realContourLinesCounterLimit){	// Это, б..., замыкание, ё... Ненавижу.
-		realContourLinesCounter ++;
-		setTimeout(realContourLines,100,maplibreMap);
-	}
-	else {
-		console.log(`[realContourLines] ERROR: isStyleLoaded() returned false ${realContourLinesCounterLimit} times, no contours is drawn.`);
+	if(!mapParm.clientData.DEMthresholds) mapParm.clientData.DEMthresholds = {
+		// zoom: [minor, major]
+		11: [100, 500],
+		12: [50, 500],
+		13: [10, 200],
+		14: [5, 100],
+		15: [2, 50]
 	};
-};
-}; // end function realContourLines
+	
+	
+	// Теперь пора загружать библиотеку maplibre-contour. Делать это будем самым непонятным способом, но, говорят,
+	// результат будет самым маленьким и самым быстрым.
+	// Сперва надо загрузить нормальную maplibre-gl для maplibre-contour. При этом maplibre-gl-leaflet тоже загружает maplibre-gl, поэтому здесь, видимо, не повторная загрузка, а просто прицепление ссылки.
+	// Теоретически, загрузка стиля после библиотеки должна работать, согласно доке, но где-то было сказано, что не...
+	let link = document.createElement('link');
+	link.type = 'text/css';
+	link.href = 'style.css';
+	link.rel = './maplibre-gl/dist@v6.20/mapbox-gl.css';
+	document.head.appendChild(link);
+	const maplibregl = await import('maplibre-gl');	
 
-async function  waitMapLibreMap(Llayer){
-// У этих придурков объект _glMap появляется в объекте l.maplibreGL только после .addTo(map)? Не, когда всё загрузится. Или на следующий оборот?
-if(typeof Llayer.getMaplibreMap === 'function'){
-	//console.log('[waitMapLibreMap] Это Leaflet слой maplibre',Llayer);
-	const Mmap = Llayer.getMaplibreMap();
-	if(Mmap === undefined) {
-		//console.log('[waitMapLibreMap] но карты maplibre там нет','mapParm:',mapParm);
-		setTimeout(waitMapLibreMap,100,Llayer);	// но карты maplibre там нет
-	}
-	else {
-		//console.log('[waitMapLibreMap] и там есть карта maplibre','mapParm:',mapParm);
-		realContourLines(Mmap);
-	};
-};
-}; // end function  waitMapLibreMap
+	maplibregl.importScriptInWorkers('../../maplibre-contour/dist@0.1.1/add-protocol-worker.js');	// путь считается от maplibre-gl !!! Казлы.
+	const dispatcher = maplibregl.getGlobalDispatcher();
+	dispatcher.registerMessageHandler('contour-worker', async () => {
+		await dispatcher.broadcast('contour-worker', { 
+			// this is to configure the worker with the relevant parameters
+			demUrlPattern: url, // this can also support other protocols such as pmtiles://
+			encoding: DEMencoding,
+			maxzoom: maxzoom,
+			minzoom: minzoom, // lowest zoom that sparse: true falls back to
+			sparse: false, // set to true for a sparse tileset: a DEM tile the source answers with a 404 is replaced by the closest lower zoom that has it, down to minzoom
+		});
+		if (maplibreMap.getSource('contour-source')) return;	// The getSource check is there because each worker sends contour-worker once it loads.
+		// Осталось непонятным, мажно ли указать параметры иначе, чем в строке получения тайлов
+		// 11*200*1000~12*100*500~13*100*500~14*50*200~15*20*100
+		let thresholds = '';
+		for (let zoom in mapParm.clientData.DEMthresholds){
+			thresholds += `~${zoom}*${mapParm.clientData.DEMthresholds[zoom][0]}*${mapParm.clientData.DEMthresholds[zoom][1]}`
+		};
+		thresholds = thresholds.slice(1);
+		//console.log('[realContourLines] thresholds=',thresholds);
+		let demContourParms = {
+			//"multiplier": 3.28084,	// convert meters to feet, default=1 for meters
+			"contourLayer": "contours",
+			"elevationKey": "ele",	// имя свойства mlcontour в maplibre style
+			"levelKey": "level",	// "major" contours have level=1, "minor" have level=0
+			"overzoom": 1,
+			//"extent": 4096,
+			//"buffer": 1,
+		};
+		let demContourParmsStr = '';
+		for (let key in demContourParms){
+			demContourParmsStr += `&${key}=${demContourParms[key]}`;
+		};
+		demContourParmsStr = demContourParmsStr.slice(1)+`&thresholds=${thresholds}`;
+		//console.log('[realContourLines] demContourParmsStr=',demContourParmsStr);
+		
+		maplibreMap.addSource('contour-source', { 
+			type: "vector",
+			tiles: [
+			  "dem-contour://{z}/{x}/{y}?"+demContourParmsStr,
+			],
+		});
+		// Then add contour line and label layers:
+		maplibreMap.addLayer({ 
+			id: 'contour-lines', 
+			type: 'line', 
+			source: 'contour-source', 
+			'source-layer': 'contours',
+			"filter": ["!=", ["get", "ele"], 0],
+			"paint": {
+				//"line-color": "rgba(0,0,0, 30%)",
+				"line-color": "rgba(230,135,30, 75%)",
+				//"line-color": "red",
+				// level = highest index in thresholds array the elevation is a multiple of
+				"line-width": ["match", ["get", "level"], 1, 1, 0.5],
+			},
+		});
+		maplibreMap.addLayer({
+			"id": "contourLabels",
+			"type": "symbol",
+			"source": "contour-source",
+			"source-layer": "contours",
+			"filter": ["all",
+				["!=", ["get", "ele"], 0],
+				[">", ["get", "level"], 0]
+			],
+			"layout": {
+				"symbol-placement": "line",
+				"text-size": 10,
+				//"text-field": ["concat", ["number-format", ["get", "ele"], {}], "'"],
+				"text-field": ["number-format", ["get", "ele"], {}],
+				"text-font": ["Noto Sans Bold"],
+			},
+			"paint": {
+				"text-color": "rgba(230,135,30, 75%)",
+				"text-halo-color": "white",
+				"text-halo-width": 1,
+			},
+		});
+		maplibreMap.redraw();	// ни в какой доке не сказано, что оно имеет redraw. Но, вроде, польза есть...
+		//console.log('[realContourLines] Созданы горизонтали на карте',maplibreMap);
+	});
 
-let mapObj;
-if(typeof mapname === 'string') mapObj = savedLayers[mapname];
-else mapObj = mapname;
-if(mapObj instanceof L.LayerGroup) { 	// это layerGroup
-	for(let layer of mapObj.getLayers()){
-		//console.log('[contourLines] переданная карта maplibre многослойная, layer:',layer);
-		waitMapLibreMap(layer);
-	};
-}
-else waitMapLibreMap(mapObj);
-//
+});
 }; // end function contourLines
 
 
-function realDisplayMap(mapname,mapParm={}) {
+async function realDisplayMap(mapname,mapParm={}) {
 /* Если всё это добро расписать в старом добром структурном стиле, а не как принято в javascript - всё хорошо ложится.
 */
 // сделаем новый мультислой. Карта - всегда мультислой.
@@ -598,7 +578,7 @@ for(let i=0; i<mapParm.mapTiles.length; i++){
 	if(typeof mapParm.mapTiles[i] !== "string") {	// тогда объект, ссылка на другую карту
 		// Здесь мы создаём multilayer с начала, и в нем заведомо нет объектов.
 		// Поэтому можно добавлять, не проверяя наличие
-		const layer = realDisplayMap(mapParm.mapTiles[i].mapName,mapParm.mapTiles[i].mapParm);
+		const layer = await realDisplayMap(mapParm.mapTiles[i].mapName,mapParm.mapTiles[i].mapParm);
 		if(layer != null) {
 			multilayer.addLayer(layer);
 			if(typeof layer.options.javascriptOpen === "function") {
@@ -681,30 +661,45 @@ for(let i=0; i<mapParm.mapTiles.length; i++){
 			layer = L.tileLayer.Mercator(mapTilesURIthis, layerParm);
 		}
 		else if(isVector) { 	// векторные тайлы
-			if(typeof L.maplibreGL === 'undefined'){	// если ещё не загружено
-			//if(typeof L.mapboxGL === 'undefined'){	// если ещё не загружено
-				let link = document.createElement('link');
-				link.type = 'text/css';
-				link.href = 'style.css';
-				link.rel = 'maplibre-gl/dist/mapbox-gl.css';
-				//link.rel = 'mapbox-gl-js/dist/mapbox-gl.css';
-				document.head.appendChild(link);
-				if(!(mapboxGLscript=loadScriptSync("maplibre-gl/dist/maplibre-gl.js"))) return;	// Нахрена присваивать глобальной переменной, которая нигде не используется -- неясно, но без этого возникает ошибка при закрытии карты.
-				if(!(mapboxLeafletscript=loadScriptSync("maplibre-gl-leaflet/leaflet-maplibre-gl.js"))) return;
-				//if(!(mapboxGLscript=loadScriptSync("mapbox-gl-js/dist/mapbox-gl.js"))) return;
-				//if(!(mapboxLeafletscript=loadScriptSync("mapbox-gl-leaflet/leaflet-mapbox-gl.js"))) return;
-				console.log("[realDisplayMap] gl & gl-leaflet is loaded");
+			// Последние версии maplibre - только в виде модуля, и для них доступна только черезжопная загрузка.
+			// Зато не надо проверять, загружено ли уже - оно само. Но это посул, и придётся как-то дожидаться когда он сбудется.
+			// В общем-то, следует проверять, загрузились ли библиотеки, чтобы если не - не показывалась только
+			// эта карта, а не падало всё совсем. Но в javascript это настолько через жопу....
+			// что оно возвращает, я так и не понял, но это не maplibre-gl
+			const { maplibreGL } = await import('maplibre-gl-leaflet');	
+			console.log("[realDisplayMap] gl & gl-leaflet is loaded for map",mapname);
+			layer = maplibreGL(layerParm);
+			// Однако, в горбатой maplibre-gl-leaflet объект layer станет полноценным и будет иметь декларированные
+			// методы только после layer.adTo(map). Но это нигде не документировано, и предыдущая версия тупо
+			// ждала появления нужной функции. Но это получилось несколько громозко, и я сам сейчас с трудом понял,
+			// как оно работало.
+			// Поэтому:
+			if(layer) {
+				layer.on('add',()=>{
+					//console.log('[realDisplayMap] Событие: на map добавлен векторный слой',mapname,multilayer);
+					contourLines(layer,multilayer.options.mapParm);
+				});
+				multilayer.addLayer(layer);
+				//console.log('[realDisplayMap] Создан векторный слой',mapname);
+				if(typeof layer.options.javascriptOpen === "function") {
+					layer.options.javascriptOpen(layer);
+				};
 			};
-			layer = L.maplibreGL(layerParm);
-			//layer = L.mapboxGL(layerParm);
-			//console.log('[realDisplayMap] mapParm:',mapParm);
-			contourLines(layer,mapParm);
 		}
 		else {
 			layer = L.tileLayer(mapTilesURIthis, layerParm);
+			//layer.on('add',()=>{
+			//	console.log('[realDisplayMap] Событие: на map добавлен растровый слой',mapname);
+			//});
+			if(layer) {
+				multilayer.addLayer(layer);
+				//console.log('[realDisplayMap] Создан растровый слой',mapname);
+				if(typeof layer.options.javascriptOpen === "function") {
+					layer.options.javascriptOpen(layer);
+				};
+			};
 		};
 		//console.log('[realDisplayMap] layer:',layer);
-		multilayer.addLayer(layer);
 	};
 };
 //console.log('[realDisplayMap] mapParm:',mapParm);
@@ -736,6 +731,7 @@ if(multilayer.options.mapParm.bounds) {	// карте указаны рамки 
 // javascript в загружаемом источнике на закрытие карты
 // window.eval выполняет eval в глобальном контексте, в результате можно в eval объявить
 // глобальные функции и переменные
+//console.log('[realDisplayMap] в конце mapParm.clientData:',mapParm.clientData);
 if(mapParm.clientData && (typeof mapParm.clientData.javascriptClose  === "string")) {
 	multilayer.options.javascriptClose = window.eval(mapParm.clientData.javascriptClose);	// eval должен возвращать функцию
 };
@@ -1176,6 +1172,7 @@ async function displayRoute(routeNameNode,changed=false) {
 global routeDirURI map window
 */
 let routeName = routeNameNode.innerText.trim();
+//console.log('[displayRoute] routeName=',routeName);
 let options = {featureNameNode : routeNameNode};
 if(!changed && savedLayers[routeName]) {
 	// нарисуем его на карте. 
@@ -1185,17 +1182,51 @@ if(!changed && savedLayers[routeName]) {
 else {
 	// удалим с карты объект с этим именем, потому что дальше с этим именем
 	// будет другой объект
-	if(savedLayers[routeName]) savedLayers[routeName].remove();	
-	var routeType =  routeName.slice((routeName.lastIndexOf(".") - 1 >>> 0) + 2).toLowerCase(); 	// https://www.jstips.co/en/javascript/get-file-extension/ потому что там нет естественного пути
+	//console.log('[displayRoute] routeName=',routeName,'savedLayers[routeName]:',savedLayers[routeName]); 
+	if(savedLayers[routeName]) {
+		//throw new Error('Принудительная остановка');
+		savedLayers[routeName].remove();	
+	};
+	let routeType =  routeName.slice((routeName.lastIndexOf(".") - 1 >>> 0) + 2).toLowerCase(); 	// https://www.jstips.co/en/javascript/get-file-extension/ потому что там нет естественного пути
 	//console.log('[displayRoute] routeName=',routeName,'routeType=',routeType);
 	switch(routeType) {
 	case 'gpx':
 		savedLayers[routeName] = omnivore.gpx(routeDirURI+'/'+routeName,options);
+		//console.log('[displayRoute] нарисован маршрут ',routeName,savedLayers[routeName]);
+		//console.log('[displayRoute] нарисован маршрут ',routeName,JSON.stringify(savedLayers[routeName].properties));
 		if(! updateRoutesInterval) {
 			// Запуск динамического обновления показываемых маршрутов,
 			// если ещё не запущен и есть адрес обновлялки
 			if(updateRouteServerURI) updateRoutesInterval = setInterval(realtime,3000,updateRouteServerURI,routeUpdate);
 		};
+		savedLayers[routeName].on('ready',function (event){	// оказывается, в omnivore необхождимость что-то сделать со слоем, когда он готов - предусмотрели
+			//console.log('[displayRoute] реально нарисован маршрут ',routeName,JSON.stringify(this.properties),this.properties);
+			if(this.properties && this.properties.desc){
+				const desc = extractJson(this.properties.desc);	// берёт первый json
+				//console.log('[displayRoute] desc:',desc);
+				if(desc){	// его, конечно, может не быть
+					if(desc.autoRoute){	// там сообщение от автоматического построителя маршрута. Об ошибке, конечно
+						let msg = '';
+						for(let ind=0; ind < desc.autoRoute.length; ind++){
+							switch(desc.autoRoute[ind].code){
+							case 0:
+								break;
+							case 10:	// Unsuccessful: route not found.
+								msg += `${ind+1}: ${autoRouteNoRouteTXT}<br>\n`;
+								break;
+							case 11:	// Unsuccessful: start point is unsafe.
+								msg += `${ind+1}: ${autoRouteStartUnsafeTXT}<br>\n`;
+								break;
+							case 12:	// Unsuccessful: finish point is unsafe.
+								msg += `${ind+1}: ${autoRouteFinishUnsafeTXT}<br>\n`;
+								break;
+							};
+						};
+						routeSaveMessage.innerHTML = msg;
+					};
+				};
+			};
+		});
 		break;
 	case 'kml':
 		savedLayers[routeName] = omnivore.kml(routeDirURI+'/'+routeName,options);
@@ -1206,7 +1237,7 @@ else {
 	};
 	// В любом случае будет возвращён мультислой, хотя, возможно, и пустой.
 	// Но файл загружается асинхронно, и может быть очень большим. Поэтому нельзя
-	// узнать, успешно загрузился файл, или нет.
+	// узнать, успешно загрузился файл, или нет. Но есть событие по успешной загрузке файла.
 	//console.log('[displayRoute] Загружается routeName=',routeName,'savedLayers[routeName]:',savedLayers[routeName]);
 	if(!('properties' in savedLayers[routeName])) savedLayers[routeName].properties = {};
 	savedLayers[routeName].properties.fileName = routeName;	// имя файла. А нафига? А чтобы потом понять, что объект загружен из файла. А вот и нет - затем, чтобы понять, что загружаем уже загруженное, и его надо поменять.
@@ -1715,6 +1746,7 @@ else {
 //console.log('[tooggleEditRoute] currentRoute:',currentRoute._leaflet_id,currentRoute,'dravingLines:',dravingLines._leaflet_id,dravingLines)
 if(target.editEnabled()) { 	//  если включено редактирование
 	//console.log('[tooggleEditRoute] Редактирование включили');
+	routeSaveMessage.innerHTML = '';	// очистить сообщение
 	routeEraseButton.disabled=false; 	// - сделать доступной кнопку Удалить
 	if(!routeSaveName.value) routeSaveName.value = layerName;	// имя файла для сохранения
 	// здесь устанавливается выключение режима редактирования по изменению и покиданию
@@ -1754,6 +1786,7 @@ if(target.editEnabled()) { 	//  если включено редактирова
 		routeContinueButton.disabled=false; 	// - сделать доступной кнопку Продолжить
 	};
 	WPTbuttonsReady();	// Включает кнопку следования по маршруту
+	toggleDivDisable(saveRouteButtonsBlock,false); // Включает кнопки сохранения и автоматического маршрута
 }
 else {
 	//console.log('[tooggleEditRoute] Редактирование выключили');
@@ -1792,6 +1825,7 @@ else {
 		routeSaveDescr.value = '';
 	};
 	//
+	toggleDivDisable(saveRouteButtonsBlock,true);	// Выключает кнопки сохранения и автоматического маршрута
 };
 }; // end function tooggleEditRoute
 
@@ -1992,6 +2026,7 @@ if(currentRoute==dravingLines)	{
 };
 //console.log('[eraseEditable] currentRoute:',currentRoute._leaflet_id,currentRoute);
 //console.log('[eraseEditable] dravingLines:',dravingLines._leaflet_id,dravingLines);
+toggleDivDisable(saveRouteButtonsBlock,true);	// Выключает кнопки сохранения и автоматического маршрута
 }; // end function eraseEditable()
 
 
@@ -2001,6 +2036,7 @@ function startEditing(){
 // При этом, сужествующее может быть как dravingLines - т.е., рисуемое от руки, так и
 // какой-нибудь savedLayers[layerName] в состоянии редактирования, т.е., слой, загруженный из файла.
 // Если уже есть currentRoute, рисуемое добавляется к нему.
+toggleDivDisable(saveRouteButtonsBlock,false); // Включает кнопки сохранения и автоматического маршрута
 if(currentRoute && (currentRoute !== dravingLines)) {
 	//console.log('[Кнопка Начать] currentRoute есть и currentRoute не является dravingLines - добавим создаваемый слой в currentRoute');
 	currentRoute.addLayer(dravingLines);	// addLayer не добавляет, если уже есть
@@ -2036,12 +2072,15 @@ if(!routeSaveName.value) routeSaveName.value = new Date().toJSON(); 	// запи
 function cancelEditing(){
 /* Прекратим редактирование слоя ?
 */
-dravingLines.eachLayerRecursive(function(layer){tooggleEditRoute(layer,false);})	// переключим все слои в состоянии редактирования в состояние не редактирования
+//console.log('[cancelEditing]');
+//dravingLines.eachLayerRecursive(function(layer){tooggleEditRoute(layer,false);})	// переключим все слои в состоянии редактирования в состояние не редактирования
+dravingLines.eachLayerRecursive(function(layer){layer.disableEdit();})	// переключим все слои в состоянии редактирования в состояние не редактирования. tooggleEditRoute делает много того, что здесь не нужно?
 if(currentRoute) currentRoute.eachLayerRecursive(function(layer){tooggleEditRoute(layer,false);})	// currentRoute может быть savedLayers[layerName], который остаётся
 currentRoute = undefined;
 routeSaveName.value = '';	// очистим имя файла
 routeSaveDescr.value = '';
 resetRouteButtons();	// вернём кнопки в исходное состояние
+toggleDivDisable(saveRouteButtonsBlock,true);	// Выключает кнопки сохранения и автоматического маршрута
 }; // end function cancelEditing
 
 
@@ -2071,6 +2110,7 @@ if(!currentRoute) { 	// глобальная переменная, присва�
 }
 //console.log('[saveGPX] currentRoute:',currentRoute);
 //console.log('[saveGPX] Сохраняется файл',currentRoute.properties.fileName);
+
 	function collectSuperclasterPoints(layerGroup){
 	//console.log('[collectSuperclasterPoints] layerGroup:',layerGroup);
 	let pointsFeatureCollection = []; 	// 
@@ -2168,7 +2208,8 @@ xhr.onreadystatechange = function() { //
 
 
 function DOsaveGPX(byLoadAction=undefined){
-/**/
+/* Выполняем saveGPX с хитрой функцией в качестве параметра */
+routeSaveMessage.innerHTML = '';
 saveGPX(function (fileName){
 	//console.log('[DOsaveGPX] Сохранён файл',fileName);
 	// Покажем сохранённый объект на карте естественным путём - т.е., так, как если бы
@@ -2182,7 +2223,7 @@ saveGPX(function (fileName){
 		// currentRoute и сохранённый объект станут разными объектами, и добавить рисуемое
 		// к сохранённому объекту не получится.
 		// Поэтому просто cancelEditing()
-		if(currentRoute.hasLayer(dravingLines)){
+		if(currentRoute && currentRoute.hasLayer(dravingLines)){	// так-то он всегда есть в этот момент, но всё асинхронно, и кнопку могли нажать дважды. По первому нажатию - currentRoute не стало, а по второму - упс.
 			// очистим вообще слой рисования, фактически - это удаление рисуемого с карты.
 			// Делать dravingLines.remove() не следует: слои добавляются на карту в Leaflet.Editable,
 			// и в результате .remove() dravingLines просто просто теряет связь с этими слоями,
@@ -2219,6 +2260,72 @@ saveGPX(function (fileName){
 	if(byLoadAction) byLoadAction(fileName);
 }); // end function
 }; // end function DOsaveGPX
+
+
+function runAutoRouter(fileName){
+/* Функция запуска создания автоматического маршрута.
+Запускает и открывает естественным путём файл fileNameAuto, не создавая его в route. 
+Дальше его покажет автоследилка.
+
+Предполагается, что функция - параметр DOsaveGPX и запускается оттуда. Погтому что всё асинхронно, б...
+fileName - имя (сохранённого) текущего gpx, того, на основе которого будет делаться 
+автоматический маршрут
+*/
+if(!autoRouter) {
+	routeSaveMessage.innerHTML = routeSaveMessage.innerHTML + '<br>\n' + 'The AutoRouter is not configured.';	// но вообще-то, если не указано, то и кнопки нет.
+	return;
+};
+routeSaveMessage.innerHTML = '';
+const sourcegpx = fileName;
+let ext;
+[fileName,ext] = getFileNameAndExtension(fileName);
+//console.log('[runAutoRouter] fileName=',fileName,'ext=',ext);
+fileName = fileName+'Auto.'+ext;	// Вообще без разницы, есть ли уже в этом имени Auto, или нет.
+// Синхронно запустим автоматическое создание маршрута
+const url = autoRouter.replace('{sourcegpx}',sourcegpx).replace('{targetgpx}',fileName);
+//console.log('[runAutoRouter] url для запуска создания маршрута:',url);
+const xhr = new XMLHttpRequest();
+xhr.open('GET', encodeURI(url), false); 	// Подготовим синхронный запрос
+xhr.onerror = function() { 
+	routeSaveMessage.innerHTML = routeSaveMessage.innerHTML + '<br>\n' + `Lan error: url ${url} is unavailable `;
+};
+xhr.ontimeout = function() {
+	routeSaveMessage.innerHTML = routeSaveMessage.innerHTML + '<br>\n' + `Lan error: url ${url} is not responding`;
+};
+xhr.send();
+//console.log('[runAutoRouter] запрос на запуск завершился, xhr.status=',xhr.status);
+if (xhr.status == 200) { 	// Успешно
+	const res = xhr.responseText;
+	if(res.includes('ERROR')){
+		routeSaveMessage.innerHTML = routeSaveMessage.innerHTML + '<br>\n' + autoRouteErrTXT + '<br>\n' + res;
+		return;
+	};
+}
+else {
+	routeSaveMessage.innerHTML = routeSaveMessage.innerHTML + '<br>\n' + autoRouteErrTXT;
+	return;
+};
+routeSaveMessage.innerHTML = routeSaveMessage.innerHTML + '<br>\n' + autoRouteOkTXT;
+// Если оно запустилось успешно - то результирующий файл уже есть. Наверно.
+const routeDisplayedLi = [... routeDisplayed.querySelectorAll('li')].filter(el => el.textContent == fileName)[0];
+if(routeDisplayedLi){	// слой с этим именем уже есть в списке routeDisplayed, т.е., маршрут показывается
+	//console.log(`слой с именем ${fileName} уже есть в списке routeDisplayed, т.е., маршрут показывается`);
+}
+else {	// слоя нет, т.е., мы сохранили новый файл (иначе он был бы в routeDisplayed)
+	//console.log(`слоя с именем ${fileName} нет`);
+	// обновим список routeList. Оно асинхронно.
+	listPopulate(routeList,routeDirURI,false,true,function(){	// заполним список routeList
+		ulDiff(routeDisplayed,routeList);	// удалим из routeList то, что есть в routeDisplayed
+		// найдёи в routeList li с именем fileName
+		const routeListLi = [... routeList.querySelectorAll('li')].filter(el => el.textContent == fileName)[0];
+		// покажем этот li
+		//console.log('[DOsaveGPX] Показываем',routeListLi);
+		if(routeListLi){	// ну мало ли...
+			selectTrack(routeListLi,routeList,routeDisplayed,displayRoute);
+		};
+	}); // end function
+};
+}; // end function runAutoRouter
 
 
 function toGPX(geoJSON) {
@@ -2296,7 +2403,7 @@ return gpxtrack;
 		//console.log('[toGPX][doDescriptions] properties:',properties,properties.desc);
 		if(properties.name) gpxtrack += '		<name>' + properties.name.encodeHTML() + '</name>\n';
 		if(properties.cmt) gpxtrack += '		<cmt>' + properties.cmt.encodeHTML() + '</cmt>\n';
-		if(properties.desc) gpxtrack += '		<desc>' + properties.desc.encodeHTML() + '</desc>\n';
+		if(properties.desc) gpxtrack += '	<desc>' + properties.desc.encodeHTML() + '</desc>\n';
 		if(properties.src) gpxtrack += '		<src>' + properties.src + '</src>\n';
 		if(properties.link) {
 			for ( let ii = 0; ii < properties.link.length; ii++) { 	// ссылок может быть много
@@ -3705,12 +3812,10 @@ DOsaveGPX(function (fileName){
 
 function WPTbuttonsON(){
 if(typeof followWPTbutton == 'undefined') return;	// кнопки могут отсутствовать у неполноценных юзеров
-nextWPTbutton.disabled = false;
-followWPTbutton.disabled = false;
+toggleDivDisable(followButtonsBlock,false);	// Включает кнопки 
 followWPTbutton.innerHTML = nofollowWPTbuttonTXT;
 followWPTbutton.removeEventListener('click',startFollowing);
 followWPTbutton.addEventListener('click',cancelFollowing);
-prevWPTbutton.disabled = false;
 }; // end function WPTbuttonsON
 
 function WPTbuttonsReady(){
@@ -3726,11 +3831,9 @@ prevWPTbutton.disabled = true;
 
 function WPTbuttonsOFF(){
 if(typeof followWPTbutton == 'undefined') return;	// кнопки могут отсутствовать у неполноценных юзеров
-nextWPTbutton.disabled = true;
-followWPTbutton.disabled = true;
+toggleDivDisable(followButtonsBlock,true);	// Выключает кнопки 
 followWPTbutton.innerHTML = followWPTbuttonTXT;
 //followWPTbutton.addEventListener('click',startFollowing);	// оно не нужно
-prevWPTbutton.disabled = true;
 }; // end function WPTbuttonsOFF
 
 
@@ -3832,24 +3935,29 @@ for (const option of PANOslavesList.selectedOptions) {
 
 // Общие функции
 
-function loadScriptSync(scriptURL){
-/* Синхронная загрузка javascript 
-Вопреки распространённому мнению, script.async = false не приводит к синхронной загрузке.
-Это свойство в случае загрузки скрипта из скрипта вообще ничего не делает, и имеет смысл
-только при загрзке <script src=""><script>, где указывает, что надо сохранить порядок загрузки
-*/
-const xhr = new XMLHttpRequest();
-xhr.open('GET', encodeURI(scriptURL), false); 	// Подготовим синхронный запрос
-xhr.send();
-if (xhr.status == 200) { 	// Успешно
-	let script = document.createElement("script");
-	script.textContent = xhr.responseText;
-	document.head.appendChild(script);
-	//console.log("[loadScriptSync] Загружен скрипт",scriptURL,script);
-	return script;
-}
-return false;
-} // end function loadScriptSync
+function toggleDivDisable(div, disable) {
+/* Внутри указанного div переключает все интерактивные элементы в состояние, указанное
+параметром disable.
+Использует классы css disabled-block
+ */
+let container;
+if(typeof div == "string") container = document.getElementById(div);
+else container = div;
+
+if(disable) {
+	container.classList.add('disabled-block'); // добавляем CSS (pointer-events: none)
+	container.setAttribute('aria-disabled', 'true'); // для экранных дикторов
+} 
+else {
+	container.classList.remove('disabled-block');
+	container.removeAttribute('aria-disabled');
+};
+// Находим все интерактивные элементы внутри и меняем им состояние
+const inputs = container.querySelectorAll('input, button, select, textarea');
+inputs.forEach(el => {
+	el.disabled = disable;
+});
+}; // end function toggleDivDisable
 
 
 // Отправка сообщений
@@ -3983,6 +4091,55 @@ function atou(b64) {
 function utoa(data) {
   return btoa(unescape(encodeURIComponent(data)));
 }
+
+
+function getFileNameAndExtension(filePath) {
+const fileNameWithExt = filePath.substring(filePath.lastIndexOf('/') + 1);
+// 2. Находим последнюю точку
+const lastDotIndex = fileNameWithExt.lastIndexOf('.');
+// 3. Если точки нет или она первая (скрытый файл вроде .gitignore)
+if (lastDotIndex <= 0) {
+	return [fileNameWithExt,''];
+};
+// 4. Разделяем строку
+const name = fileNameWithExt.substring(0, lastDotIndex);
+const extension = fileNameWithExt.substring(lastDotIndex + 1);
+return [name, extension];
+}; // end function getFileNameAndExtension
+
+
+function extractJson(str) {
+//console.log('[extractJson] получили строку:',str);
+// Эта лабуда - потому что в говёном javascript нет html_entity_decode.
+let textarea = document.createElement('textarea');
+textarea.innerHTML = str;
+str = textarea.textContent;
+textarea.innerHTML = null;
+textarea = null;	// освобождаем память. Ну, удаляем ссылку на объект, а там...
+//console.log('[extractJson] имитировали html_entity_decode:',str);
+
+// Поиск первого вхождения объекта {...}
+const objectMatch = /{[\s\S]*}/.exec(str);
+if (objectMatch) {
+	try {
+		return JSON.parse(objectMatch[0]);
+	} 
+	catch {
+		// Если объект невалидный, пробуем найти массив
+	};
+};
+// Поиск первого вхождения массива [...]
+const arrayMatch = /$$[\s\S]*$$/.exec(str);
+if (arrayMatch) {
+	try {
+		return JSON.parse(arrayMatch[0]);
+	} 
+	catch {
+		return false;
+	};
+};
+return false;
+}; // end function extractJson
 
 
 function realtime(dataUrl,fUpdate,upData) {

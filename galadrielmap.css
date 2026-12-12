@@ -26,9 +26,14 @@ html {
 	background-color: rgba(255, 255, 255, 0.9);
 	margin: 0;
 }
-.disabled {
+.disabled { /* Используется только как MOBtab.className='disabled' , и в настоящее время оно всё закомментировано */
 	opacity:0.3; /* Полупрозрачность элемента */
 	/*visibility: hidden;*/
+}
+.disabled-block {
+	pointer-events: none; /* Отключает все клики мышкой, тапы и наведение */
+	opacity: 0.6;         /* Визуально делает блок блеклым */
+	user-select: none;    /* Запрещает выделение текста внутри */
 }
 .leaflet-sidebar-close { 	/* уберём свойства, исходно приписываемые стилю. Но навешивание обработчика на этот стиль где-то в скрипте останется. В результате этим стилем мы можем навесить обработчик без порчи картинки. */
 	position: unset;
@@ -263,7 +268,7 @@ button:disabled {
 .okButton {
 	width:2em;
 	padding:0.2em;
-	margin:0 0.5em;
+	margin:0 1em;
 }
 
 /* копирование в буфер обмена */

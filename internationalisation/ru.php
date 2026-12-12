@@ -200,4 +200,12 @@ $DEMcontourStepTXT = "Горизонтали проведены через";
 
 $shallowDepthTXT = "Мель";
 $dangerDepthTXT = "Опасная глубина";
+
+$autoRouteButtonTXT = 'АвтоМаршрут';
+$autoRouteOkTXT = 'Процесс создания маршрута запущен.';
+$autoRouteErrTXT = 'Запустить процесс создания маршрута не удалось.';
+$autoRouteNoRouteTXT = 'Построить маршрут не удалось: путь не найден.';
+$autoRouteStartUnsafeTXT = 'Построить маршрут не удалось: стартовая точка попала на препятствие.';
+$autoRouteFinishUnsafeTXT = 'Построить маршрут не удалось: финишная точка попала на препятствие.';
+
 ?>
