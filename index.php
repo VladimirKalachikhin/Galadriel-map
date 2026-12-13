@@ -2,8 +2,9 @@
 ini_set('error_reporting', E_ALL & ~E_NOTICE & ~E_STRICT & ~E_DEPRECATED);
 //ini_set('error_reporting', E_ALL & ~E_STRICT & ~E_DEPRECATED);
 
-$versionTXT = '3.5.2';
+$versionTXT = '3.6.0';
 /*
+3.6.0	autoroute support
 3.5.0	depth alarm support 
 3.4.0	user defined waypoint icons
 3.3.0	panorama control

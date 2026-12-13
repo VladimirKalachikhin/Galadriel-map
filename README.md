@@ -28,6 +28,7 @@ This code is written without using AI, "best practices," OOP, and an IDE.
 * * * [SaimaaPOI](#saimaapoi)
 * [Creating and edit a route](#creating-and-edit-a-route) localy and save it to the server in gpx format
 * [Follow to the route](#follow-to-the-route)
+* [Automatic route planning](#automatic-route-planning)
 * [Exchange coordinates](#exchange-coordinates) via clipboard
 * [Clear screen](#clear-screen)
 * [Weather forecast](#weather-forecast) from [Thomas Krüger Weather Service](http://weather.openportguide.de/index.php/en/)
@@ -192,6 +193,12 @@ On the <img src="img/route.svg" alt="Handle route" width="24px"> tab you can sta
 You can select the next or previous waypoints.  
 You can also specify the route in the existing .gpx file.  
 In the editor, you can change the route you are following. After saving, following a new route will begin.
+
+
+## Automatic route planning
+![Automatic route planning](screenshots/s19_en.jpeg)<br>
+If [seaAutoRouter](https://github.com/VladimirKalachikhin/seaAutoRouter) is present, specify the $autoRouter parameter in _params.php_, and the panel <img src="img/route.svg" alt="Route" width="24px"> will offer the option to automatically create a route, taking into draught and vertical clearance. To do this, build a route manually by specifying at least two points, and click “AutoRoute”. The route will be plotted through all the specified points, with the exception of those waypoints that are located on land. The starting and ending points still need to be placed in an area with an acceptable depth.  
+The automatically generated route is a standard GPX file located on the server. It can also be opened, closed, and followed.
 
 
 ## Exchange coordinates

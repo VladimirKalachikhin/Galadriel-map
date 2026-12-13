@@ -3820,14 +3820,14 @@ followWPTbutton.addEventListener('click',cancelFollowing);
 
 function WPTbuttonsReady(){
 if(typeof followWPTbutton == 'undefined') return;	// кнопки могут отсутствовать у неполноценных юзеров
-// Неважно, есть ли уже режим следования или нет, делаем невозможным управление им
+toggleDivDisable(followButtonsBlock,false);	// Включает кнопки 
 nextWPTbutton.disabled = true;
 followWPTbutton.disabled = false;
 followWPTbutton.innerHTML = followWPTbuttonTXT;
 followWPTbutton.removeEventListener('click',cancelFollowing);
 followWPTbutton.addEventListener('click',startFollowing);
 prevWPTbutton.disabled = true;
-}; // end function WPTbuttonsON
+}; // end function WPTbuttonsReady
 
 function WPTbuttonsOFF(){
 if(typeof followWPTbutton == 'undefined') return;	// кнопки могут отсутствовать у неполноценных юзеров

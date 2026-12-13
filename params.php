@@ -43,7 +43,7 @@ $routeDir = 'route';
 $grantsAddrList = array(
 'whitelist',
 array(
-	'127.0.0.0','192.168.10.2-192.168.10.100','192.168.10.102'
+	'127.0.0.1','192.168.10.2-192.168.10.100','192.168.10.102'
 )
 );
 */
@@ -128,7 +128,7 @@ $depthInData = '{"display":true,
 "underMinColor": "rgb(155,0,0)",
 "upperMaxColor": "rgb(200,250,240)"
 }';
-
+//
 // Показ символа ветра Display wind symbol
 // Использовать истинный ветер, а не вымпельный
 // Use true wind instead relative
@@ -145,7 +145,7 @@ $pointsButtonsConfig = array(
 
 // Автоматическое построение маршрута
 // Automatic route planning
-$autoRouter = 'http://stagerlaptop.local:8080/autoRouterRUN.php?sourcegpx={sourcegpx}&targetgpx={targetgpx}';
+//$autoRouter = 'http://stagerlaptop.local:8080/autoRouterRUN.php?sourcegpx={sourcegpx}&targetgpx={targetgpx}';
 
 // Системные параметры System
 // строка запуска консольного интерпретатора php
